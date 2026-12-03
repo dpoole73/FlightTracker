@@ -83,6 +83,16 @@ def _percent_at(entries):
 
 
 class TestAdvancedScheduleApplication:
+    def test_scene_can_override_display_frame_period(self):
+        cfg = _advanced_cfg([])
+        disp, _panel = _make_display(cfg)
+        disp.scene_manager.current_scene.frame_period = 0.05
+
+        assert disp._frame_period_for_current_scene() == 0.05
+
+        disp.scene_manager.current_scene.frame_period = None
+        assert disp._frame_period_for_current_scene() == disp.frame_period
+
     def test_applies_active_entry_percent(self):
         entries = [{"time": "00:00", "brightness": 2}]
         cfg = _advanced_cfg(entries)

@@ -10,6 +10,7 @@ const THEME_META = {
   classic: { label: "Classic", icon: "bi-clock" },
   forecast: { label: "Forecast", icon: "bi-cloud-sun-fill" },
   conditions: { label: "Current Conditions", icon: "bi-thermometer-half" },
+  fluid: { label: "Fluid Simulation", icon: "bi-water" },
   stock: { label: "Stock Ticker", icon: "bi-graph-up-arrow" },
   solar: { label: "Solar Panel", icon: "bi-sun" },
   solar_history: { label: "Solar History", icon: "bi-bar-chart-fill" },
@@ -22,7 +23,26 @@ export default defineComponent({
     store: { type: Object, required: true },
   },
   data() {
-    return { themeMeta: THEME_META };
+    return {
+      themeMeta: THEME_META,
+      fluidSettings: [
+        { key: "fluid_particle_count", label: "Particle count", min: 10, max: 500, step: 10 },
+        { key: "fluid_frame_rate", label: "Updates per second", min: 5, max: 30, step: 1 },
+        { key: "fluid_gravity", label: "Gravity (px/s²)", min: 0, max: 50, step: 0.5 },
+        { key: "fluid_pressure_strength", label: "Pressure strength", min: 0, max: 10, step: 0.1 },
+        { key: "fluid_target_density", label: "Target density", min: 0.1, max: 5, step: 0.1 },
+        { key: "fluid_support_radius", label: "Smoothing radius (px)", min: 1, max: 16, step: 0.5 },
+        { key: "fluid_viscosity_strength", label: "Viscosity", min: 0, max: 1, step: 0.01 },
+        { key: "fluid_wall_restitution", label: "Wall bounce", min: 0, max: 1, step: 0.05 },
+        { key: "fluid_max_speed", label: "Maximum speed (px/s)", min: 1, max: 30, step: 1 },
+        { key: "fluid_max_power_w", label: "Power scale (W)", min: 100, max: 50000, step: 100 },
+        { key: "fluid_horizontal_flow", label: "Base horizontal flow", min: 0, max: 5, step: 0.1 },
+        { key: "fluid_power_flow", label: "Power-driven flow", min: 0, max: 5, step: 0.1 },
+        { key: "fluid_initial_horizontal_speed", label: "Initial horizontal speed", min: 0, max: 5, step: 0.1 },
+        { key: "fluid_initial_vertical_speed", label: "Initial vertical speed", min: 0, max: 5, step: 0.1 },
+        { key: "fluid_demo_activity", label: "Demo activity", min: 0, max: 1, step: 0.05 },
+      ],
+    };
   },
   computed: {
     activeThemes() {
@@ -136,6 +156,10 @@ export default defineComponent({
         Choose what to display when no flights or satellites are overhead. Enable more than
         one to rotate between them.
       </p>
+      <p class="form-text text-muted small mb-2">
+        Fluid Simulation runs at 20 updates/sec with 300 particles. Green/red counts track
+        generation versus usage; without live readings it shows an even-split demo.
+      </p>
 
       <div v-if="activeThemes.includes('classic')" class="form-check mb-3">
         <input type="checkbox" class="form-check-input" name="idle_solar_bars_enabled"
@@ -226,6 +250,22 @@ export default defineComponent({
           <span class="input-group-text">seconds</span>
         </div>
         <div class="form-text text-muted small">The first eligible screen stays up four times longer; later screens use this interval.</div>
+      </div>
+    </div>
+
+    <div v-show="activeThemes.includes('fluid')" class="card mb-3 p-3">
+      <p class="section-heading"><i class="bi bi-water me-2"></i>Fluid Simulation</p>
+      <p class="form-text text-muted small mb-2">
+        Tune particle motion and fluid forces. Changes take effect after the application restarts.
+      </p>
+      <div class="row g-2">
+        <div v-for="field in fluidSettings" :key="field.key" class="col-6 col-md-4">
+          <label class="form-label small" :for="field.key">{{ field.label }}</label>
+          <input type="number" class="form-control form-control-sm"
+                 :name="field.key" :id="field.key"
+                 :min="field.min" :max="field.max" :step="field.step"
+                 v-model.number="store.config[field.key]" />
+        </div>
       </div>
     </div>
 

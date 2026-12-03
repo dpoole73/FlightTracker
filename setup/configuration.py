@@ -142,11 +142,55 @@ DEFAULT_IDLE_SCREEN_THEME = "classic"  # classic / forecast
 DEFAULT_IDLE_THEME_ORDER = [DEFAULT_IDLE_SCREEN_THEME]  # ["classic"]
 DEFAULT_IDLE_THEME_ROTATION_SECONDS = 15
 DEFAULT_IDLE_SOLAR_BARS_ENABLED = True
+
+DEFAULT_FLUID_SIMULATION_SETTINGS = {
+    "fluid_particle_count": 300,
+    "fluid_gravity": 5.0,
+    "fluid_pressure_strength": 3.0,
+    "fluid_target_density": 1.2,
+    "fluid_support_radius": 4.5,
+    "fluid_viscosity_strength": 0.08,
+    "fluid_wall_restitution": 0.8,
+    "fluid_max_speed": 12.0,
+    "fluid_max_power_w": 15_000.0,
+    "fluid_horizontal_flow": 0.25,
+    "fluid_power_flow": 0.75,
+    "fluid_initial_horizontal_speed": 1.5,
+    "fluid_initial_vertical_speed": 1.0,
+    "fluid_demo_activity": 0.55,
+    "fluid_frame_rate": 20,
+}
+FLUID_SIMULATION_BOUNDS: dict[str, tuple[int | float, int | float]] = {
+    "fluid_particle_count": (10, 500),
+    "fluid_gravity": (0.0, 50.0),
+    "fluid_pressure_strength": (0.0, 10.0),
+    "fluid_target_density": (0.1, 5.0),
+    "fluid_support_radius": (1.0, 16.0),
+    "fluid_viscosity_strength": (0.0, 1.0),
+    "fluid_wall_restitution": (0.0, 1.0),
+    "fluid_max_speed": (1.0, 30.0),
+    "fluid_max_power_w": (100.0, 50_000.0),
+    "fluid_horizontal_flow": (0.0, 5.0),
+    "fluid_power_flow": (0.0, 5.0),
+    "fluid_initial_horizontal_speed": (0.0, 5.0),
+    "fluid_initial_vertical_speed": (0.0, 5.0),
+    "fluid_demo_activity": (0.0, 1.0),
+    "fluid_frame_rate": (5, 30),
+}
  
 # All theme keys the rotator knows how to build. Kept as a constant (rather
 # than deriving from the registry) so validation doesn't need to import
 # scene code, avoiding a circular import from setup -> scenes -> setup.
-IDLE_THEME_CHOICES = ("classic", "forecast", "conditions", "stock", "solar", "solar_history", "solar_intraday") 
+IDLE_THEME_CHOICES = (
+    "classic",
+    "forecast",
+    "conditions",
+    "fluid",
+    "stock",
+    "solar",
+    "solar_history",
+    "solar_intraday",
+)
 IDLE_THEME_SCHEDULE_MODES = ("always", "eligible", "disabled")
 DEFAULT_IDLE_THEME_SCHEDULES: dict[str, list[dict[str, Any]]] = {}
 # Stock ticker idle theme
@@ -303,6 +347,7 @@ DEFAULTS: dict[str, Any] = {
     "idle_theme_rotation_seconds": DEFAULT_IDLE_THEME_ROTATION_SECONDS,
     "idle_theme_schedules": DEFAULT_IDLE_THEME_SCHEDULES,
     "idle_solar_bars_enabled": DEFAULT_IDLE_SOLAR_BARS_ENABLED,
+    **DEFAULT_FLUID_SIMULATION_SETTINGS,
 
     # Stock ticker idle theme
     "stock_api_key": DEFAULT_STOCK_API_KEY,
@@ -820,6 +865,28 @@ def _validated_provider_settings(spec, raw: dict[str, Any]) -> dict[str, Any]:
     for warning in warnings:
         print(f"[config] {warning}", file=sys.stderr)
     return clean
+
+
+def _bounded_config_int(
+    value: Any, default: int, bounds: tuple[int | float, int | float]
+) -> int:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return max(int(bounds[0]), min(int(bounds[1]), parsed))
+
+
+def _bounded_config_float(
+    value: Any, default: float, bounds: tuple[int | float, int | float]
+) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not math.isfinite(parsed):
+        return default
+    return max(float(bounds[0]), min(float(bounds[1]), parsed))
 
 
 class Config:
@@ -1464,6 +1531,20 @@ class Config:
                 "idle_solar_bars_enabled", DEFAULT_IDLE_SOLAR_BARS_ENABLED
             )
         )
+
+    @property
+    def fluid_simulation_settings(self) -> dict[str, int | float]:
+        """Validated fluid solver settings, keyed for FluidSimulation kwargs."""
+        settings: dict[str, int | float] = {}
+        for key, default in DEFAULT_FLUID_SIMULATION_SETTINGS.items():
+            bounds = FLUID_SIMULATION_BOUNDS[key]
+            raw_value = self.data_store.get(key, default)
+            settings[key.removeprefix("fluid_")] = (
+                _bounded_config_int(raw_value, default, bounds)
+                if isinstance(default, int)
+                else _bounded_config_float(raw_value, default, bounds)
+            )
+        return settings
  
     @property
     def idle_theme_rotation_seconds(self) -> int:

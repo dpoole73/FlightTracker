@@ -128,6 +128,17 @@ def build_display_class():
             )
             self.brightness_update_interval = max(1, int(round(1 / self.frame_period)))
 
+        def _frame_period_for_current_scene(self) -> float:
+            scene = self.scene_manager.current_scene
+            requested_period = getattr(scene, "frame_period", None)
+            if not isinstance(requested_period, (float, int)):
+                return self.frame_period
+            return (
+                float(requested_period)
+                if requested_period > 0
+                else self.frame_period
+            )
+
         def update_brightness(self):
             cfg = Config.instance()
 
@@ -173,6 +184,10 @@ def build_display_class():
                 while True:
                     start = perf_counter()
 
+                    frame_period = self._frame_period_for_current_scene()
+                    self.brightness_update_interval = max(
+                        1, int(round(1 / frame_period))
+                    )
                     if not (frame % self.brightness_update_interval):
                         self.update_brightness()
 
@@ -185,7 +200,8 @@ def build_display_class():
                     frame += 1
 
                     elapsed = perf_counter() - start
-                    sleep_time = self.frame_period - elapsed
+                    frame_period = self._frame_period_for_current_scene()
+                    sleep_time = frame_period - elapsed
                     if sleep_time < 0.001:
                         sleep_time = 0.001
                     sleep(sleep_time)
