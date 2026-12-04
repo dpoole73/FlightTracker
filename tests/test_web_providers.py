@@ -208,7 +208,12 @@ class TestParseSettingsFormProviders:
         """A cfg stand-in with the typed attributes parse_settings_form reads."""
         from types import SimpleNamespace
 
+        from setup.configuration import Config
+
+        config = Config.__new__(Config)
+        config.data_store = {}
         return SimpleNamespace(
+            fluid_simulation_settings=config.fluid_simulation_settings,
             flight_lat=55.9,
             flight_lng=-4.3,
             flight_radius=25.0,

@@ -121,6 +121,7 @@ def _load_themes() -> dict:
     """Lazy-load theme classes to avoid circular imports."""
     from scenes.idle.themes.classic_idle_theme import ClassicIdleTheme
     from scenes.idle.themes.conditions_idle_theme import ConditionsIdleTheme
+    from scenes.idle.themes.fluid_idle_theme import FluidIdleTheme
     from scenes.idle.themes.forecast_idle_theme import ForecastIdleTheme
     from scenes.idle.themes.solar_history_idle_theme import SolarHistoryIdleTheme
     from scenes.idle.themes.solar_idle_theme import SolarIdleTheme
@@ -131,6 +132,7 @@ def _load_themes() -> dict:
         "classic": ClassicIdleTheme,
         "forecast": ForecastIdleTheme,
         "conditions": ConditionsIdleTheme,
+        "fluid": FluidIdleTheme,
         "stock": StockIdleTheme,
         "solar": SolarIdleTheme,
         "solar_history": SolarHistoryIdleTheme,
@@ -156,7 +158,7 @@ class RotatingIdleScene:
         self.themes: list = []
         self.theme_names: list[str] = []
         self.index: int = 0
-        self.elapsed_frames: int = 0
+        self.elapsed_frames: float = 0.0
         self.frame_switch_threshold: int = int(
             Config.instance().idle_theme_rotation_seconds * frames.PER_SECOND
         )
@@ -166,6 +168,13 @@ class RotatingIdleScene:
         self.anchor_index: int = 0
 
         self._build_themes()
+
+    @property
+    def frame_period(self) -> float | None:
+        """Expose the active theme's optional frame-period request."""
+        if 0 <= self.index < len(self.themes):
+            return getattr(self.themes[self.index], "frame_period", None)
+        return None
 
     def _build_themes(self) -> None:
         cfg = Config.instance()
@@ -239,7 +248,7 @@ class RotatingIdleScene:
         if len(self.themes) == 1:
             return  # nothing to rotate to
 
-        self.elapsed_frames += 1
+        self.elapsed_frames += self._rotation_frame_weight()
         threshold = (
             self.primary_frame_switch_threshold
             if self.index == self.anchor_index
@@ -254,6 +263,16 @@ class RotatingIdleScene:
                     self.themes[self.index].on_enter()
                 else:
                     self.panel.clear(self.canvas)
+
+    def _rotation_frame_weight(self) -> float:
+        """Keep rotation duration steady when the display loop speeds up."""
+        requested_period = self.frame_period
+        if requested_period is None:
+            return 1.0
+
+        cfg = Config.instance()
+        default_period = frames.PERIOD * getattr(cfg, "display_speed_factor", 1.0)
+        return requested_period / max(0.001, default_period)
 
     def _theme_display_mode(self, index: int) -> str:
         mode = Config.instance().idle_theme_schedule_mode(self.theme_names[index])

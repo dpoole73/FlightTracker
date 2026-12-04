@@ -24,6 +24,7 @@ import functools
 import hashlib
 import json
 import logging
+import math
 import os
 import secrets
 import sys
@@ -44,7 +45,13 @@ from flask import (
 )
 
 from display.rgbpanel import PANEL_COLOUR_ORDERS
-from setup.configuration import CONFIG_PATH, PLATFORM_DATA_DIR, Config
+from setup.configuration import (
+    CONFIG_PATH,
+    FLUID_SIMULATION_BOUNDS,
+    IDLE_THEME_CHOICES,
+    PLATFORM_DATA_DIR,
+    Config,
+)
 from setup.logging import get_buffer
 from utilities.flight import Flight
 from utilities.lookups import cache as routes_cache
@@ -57,8 +64,6 @@ from utilities.updater import (
     version_string,
 )
 from version import VERSION
-from setup.configuration import IDLE_THEME_CHOICES
-
 
 # Port is read from config.json via Config.web_port (default 8584).
 FLASK_PORT = Config.instance().web_port
@@ -132,6 +137,21 @@ def float_val(v, default=0.0) -> float:
         return float(v)
     except (TypeError, ValueError):
         return default
+
+
+def bounded_int_val(v, default: int, bounds: tuple[int | float, int | float]) -> int:
+    lower, upper = (int(bound) for bound in bounds)
+    return max(lower, min(upper, int_val(v, default)))
+
+
+def bounded_float_val(
+    v, default: float, bounds: tuple[int | float, int | float]
+) -> float:
+    value = float_val(v, default)
+    if not math.isfinite(value):
+        return default
+    lower, upper = (float(bound) for bound in bounds)
+    return max(lower, min(upper, value))
 
 
 def bool_val(v) -> bool:
@@ -536,6 +556,14 @@ def _merge_provider_settings(cfg, partial: dict) -> dict:
 
 def parse_settings_form(form, cfg) -> dict:
     """Coerce the submitted HTML form into a config dict, applying clamps."""
+    fluid_settings = cfg.fluid_simulation_settings
+    fluid_form_settings = {}
+    for key, bounds in FLUID_SIMULATION_BOUNDS.items():
+        setting_name = key.removeprefix("fluid_")
+        default = fluid_settings[setting_name]
+        parse_value = bounded_int_val if isinstance(default, int) else bounded_float_val
+        fluid_form_settings[key] = parse_value(form.get(key), default, bounds)
+
     return {
         # Location / flight zone
         "flight_location_mode": (
@@ -708,6 +736,7 @@ def parse_settings_form(form, cfg) -> dict:
             3, int_val(form.get("idle_theme_rotation_seconds"), 15)
         ),
         "idle_solar_bars_enabled": bool_val(form.get("idle_solar_bars_enabled")),
+        **fluid_form_settings,
         **_parse_idle_theme_schedules_form(form),
  
         # Stock ticker idle theme

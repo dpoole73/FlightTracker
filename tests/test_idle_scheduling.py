@@ -4,7 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from scenes.idle import idle_scene
-from scenes.idle.themes import solar_idle_theme, solar_intraday_idle_theme
+from scenes.idle.themes import (
+    fluid_idle_theme,
+    solar_idle_theme,
+    solar_intraday_idle_theme,
+)
 from setup.configuration import Config
 
 
@@ -35,6 +39,10 @@ class _ConditionalTheme(_FakeTheme):
         return False
 
 
+class _FastTheme(_FakeTheme):
+    frame_period = 0.05
+
+
 def _configure_rotator(monkeypatch, order, schedules=None):
     cfg = SimpleNamespace(
         idle_theme_order=order,
@@ -44,6 +52,7 @@ def _configure_rotator(monkeypatch, order, schedules=None):
     registry = {
         "classic": _FakeTheme,
         "conditional": _ConditionalTheme,
+        "fluid": _FastTheme,
         "forecast": _FakeTheme,
     }
     monkeypatch.setattr(idle_scene.Config, "instance", lambda: cfg)
@@ -61,6 +70,16 @@ def test_first_idle_theme_stays_four_rotation_intervals(monkeypatch):
 
     scene.draw()
     assert scene.index == 1
+
+
+def test_fast_idle_theme_exposes_frame_period_without_shortening_rotation(
+    monkeypatch,
+):
+    scene = _configure_rotator(monkeypatch, ["classic", "fluid"])
+    scene.index = 1
+
+    assert scene.frame_period == 0.05
+    assert scene._rotation_frame_weight() == 0.625
 
 
 def test_rotator_skips_theme_that_declines_its_slot(monkeypatch):
@@ -160,6 +179,23 @@ def test_intraday_theme_is_eligible_every_fourth_daytime_check(monkeypatch):
     assert [theme.should_display() for _ in range(4)] == [False, False, False, True]
     daylight["value"] = False
     assert [theme.should_display() for _ in range(4)] == [False, False, False, False]
+
+
+def test_fluid_theme_is_eligible_only_during_daylight(monkeypatch):
+    theme = fluid_idle_theme.FluidIdleTheme.__new__(fluid_idle_theme.FluidIdleTheme)
+    cfg = SimpleNamespace(observer_lat=51.5, observer_lng=-0.1)
+    monkeypatch.setattr(fluid_idle_theme.Config, "instance", lambda: cfg)
+    daylight = {"value": True}
+    monkeypatch.setattr(
+        fluid_idle_theme,
+        "is_daytime",
+        lambda lat, lng: daylight["value"],
+    )
+
+    assert theme.default_display_mode == "eligible"
+    assert theme.should_display() is True
+    daylight["value"] = False
+    assert theme.should_display() is False
 
 
 def test_idle_theme_schedule_sanitizes_entries_and_wraps_overnight():
