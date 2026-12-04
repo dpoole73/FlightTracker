@@ -7,7 +7,6 @@ from scenes.idle.themes.fluid_simulation import FluidSimulation
 from setup import colours, screen
 from setup.configuration import Config
 from utilities.solar_service import SolarService
-from utilities.sun_times import is_daytime
 
 FLUID_FRAME_PERIOD = 1.0 / 20.0
 
@@ -15,17 +14,12 @@ FLUID_FRAME_PERIOD = 1.0 / 20.0
 class FluidIdleTheme(BaseIdleScene):
     """300-particle SPH-style animation for a 64x32 LED panel."""
 
-    default_display_mode = "eligible"
     frame_period = FLUID_FRAME_PERIOD
 
     def theme_init(self) -> None:
         self.solar = SolarService.instance()
         self.simulation = self._create_simulation()
         self.drawn_pixels: set[tuple[int, int]] = set()
-
-    def should_display(self) -> bool:
-        cfg = Config.instance()
-        return is_daytime(cfg.observer_lat, cfg.observer_lng)
 
     def theme_reset(self) -> None:
         self.simulation = self._create_simulation()

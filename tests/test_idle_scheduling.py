@@ -4,11 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from scenes.idle import idle_scene
-from scenes.idle.themes import (
-    fluid_idle_theme,
-    solar_idle_theme,
-    solar_intraday_idle_theme,
-)
+from scenes.idle.themes import solar_idle_theme, solar_intraday_idle_theme
 from setup.configuration import Config
 
 
@@ -181,23 +177,6 @@ def test_intraday_theme_is_eligible_every_fourth_daytime_check(monkeypatch):
     assert [theme.should_display() for _ in range(4)] == [False, False, False, False]
 
 
-def test_fluid_theme_is_eligible_only_during_daylight(monkeypatch):
-    theme = fluid_idle_theme.FluidIdleTheme.__new__(fluid_idle_theme.FluidIdleTheme)
-    cfg = SimpleNamespace(observer_lat=51.5, observer_lng=-0.1)
-    monkeypatch.setattr(fluid_idle_theme.Config, "instance", lambda: cfg)
-    daylight = {"value": True}
-    monkeypatch.setattr(
-        fluid_idle_theme,
-        "is_daytime",
-        lambda lat, lng: daylight["value"],
-    )
-
-    assert theme.default_display_mode == "eligible"
-    assert theme.should_display() is True
-    daylight["value"] = False
-    assert theme.should_display() is False
-
-
 def test_idle_theme_schedule_sanitizes_entries_and_wraps_overnight():
     cfg = Config.__new__(Config)
     cfg.data_store = {
@@ -208,6 +187,10 @@ def test_idle_theme_schedule_sanitizes_entries_and_wraps_overnight():
                 {"time": "08:00", "mode": "always"},
                 {"time": "99:99", "mode": "disabled"},
                 {"time": "12:00", "mode": "invalid"},
+            ],
+            "fluid": [
+                {"time": "20:00", "mode": "disabled"},
+                {"time": "06:00", "mode": "always"},
             ],
             "unknown": [{"time": "00:00", "mode": "always"}],
         }
@@ -220,6 +203,8 @@ def test_idle_theme_schedule_sanitizes_entries_and_wraps_overnight():
     assert cfg.idle_theme_schedule_mode("solar", time(10, 0)) == "always"
     assert cfg.idle_theme_schedule_mode("solar", time(22, 0)) == "disabled"
     assert cfg.idle_theme_schedule_mode("solar", time(6, 0)) == "disabled"
+    assert cfg.idle_theme_schedule_mode("fluid", time(21, 0)) == "disabled"
+    assert cfg.idle_theme_schedule_mode("fluid", time(7, 0)) == "always"
 
 
 def test_idle_theme_schedule_form_parser_validates_json():
